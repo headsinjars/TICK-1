@@ -1,0 +1,109 @@
+var db = 'telegraf'
+
+var rp = 'autogen'
+
+var measurement = 'mysql'
+
+var groupBy = []
+
+var whereFilter = lambda: mean("slow_queries * 300")
+
+var period = 5m
+
+var every = 30s
+
+var name = 'MySQL_slow_queries'
+
+var idVar = name
+
+var message = 'MySQL queries {{ .Level }}: {{ index .Fields "value" | printf "%d" }} медленных запросов на сервере {{ index .Tags "server" }}'
+
+var idTag = 'alertID'
+
+var levelTag = 'level'
+
+var messageField = 'message'
+
+var durationField = 'duration'
+
+var outputDB = 'chronograf'
+
+var outputRP = 'autogen'
+
+var outputMeasurement = 'alerts'
+
+var triggerType = 'threshold'
+
+var crit = 10
+
+var data = stream
+    |from()
+        .database(db)
+        .retentionPolicy(rp)
+        .measurement(measurement)
+        .groupBy(groupBy)
+        .where(whereFilter)
+    |window()
+        .period(period)
+        .every(every)
+        .align()
+    |mean('slow_queries')
+        .as('value')
+
+var trigger = data
+    |alert()
+        .crit(lambda: "value" > crit)
+        .stateChangesOnly()
+        .message(message)
+        .id(idVar)
+        .idTag(idTag)
+        .levelTag(levelTag)
+        .messageField(messageField)
+        .durationField(durationField)
+        .stateChangesOnly()
+        .telegram()
+        .chatId('-565656565656565')
+        .parseMode('Markdown')
+
+trigger
+    |eval(lambda: float("value"))
+        .as('value')
+        .keep()
+    |influxDBOut()
+        .create()
+        .database(outputDB)
+        .retentionPolicy(outputRP)
+        .measurement(outputMeasurement)
+        .tag('alertName', name)
+        .tag('triggerType', triggerType)
+
+trigger
+    |httpOut('output')
+
+DOT:
+digraph MySQL_slow_queries {
+graph [throughput="0.00 points/s"];
+
+stream0 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+stream0 -> from1 [processed="3550"];
+
+from1 [avg_exec_time_ns="64.985µs" errors="3550" working_cardinality="0" ];
+from1 -> window2 [processed="0"];
+
+window2 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+window2 -> mean3 [processed="0"];
+
+mean3 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+mean3 -> alert4 [processed="0"];
+
+alert4 [alerts_inhibited="0" alerts_triggered="0" avg_exec_time_ns="0s" crits_triggered="0" errors="0" infos_triggered="0" oks_triggered="0" warns_triggered="0" working_cardinality="0" ];
+alert4 -> http_out7 [processed="0"];
+alert4 -> eval5 [processed="0"];
+
+http_out7 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+
+eval5 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+eval5 -> influxdb_out6 [processed="0"];
+
+influxdb_out6 [avg_exec_time_ns="0s" errors="0" points_written="0" working_cardinality="0" write_errors="0" ];
+}

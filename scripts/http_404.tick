@@ -1,0 +1,65 @@
+var crit = 1
+
+var msg = '
+*{{ .Level }}:* за последние 30 сек {{ index .Fields "errors_404" | printf "%d" }} ошиб(ок)(ки) 404 на host={{ index .Tags "host" }}
+*Время:* {{ .Time.Format "2006-01-02 15:04:05" }}
+'
+
+var db = 'telegraf'
+
+var rp = 'autogen'
+
+var data = stream
+    |from()
+        .database(db)
+        .retentionPolicy(rp)
+        .measurement('nginx_access')
+        .where(lambda: "status" == 404)
+    |groupBy('host')
+    |log()
+        .prefix('DEBUG_404 ')
+    |window()
+        .period(30s)
+        .every(5s)
+    |count('status')
+        .as('errors_404')
+
+data
+    |alert()
+        .crit(lambda: "errors_404" >= crit)
+        .id('http_404_{{ index .Tags "host" }}')
+        .message(msg)
+        .telegram()
+        .chatId('-55555555555')
+        .parseMode('Markdown')
+
+data
+    |httpOut('debug_404')
+
+DOT:
+digraph HTTP_404 {
+graph [throughput="0.00 points/s"];
+
+stream0 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+stream0 -> from1 [processed="26"];
+
+from1 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+from1 -> groupby2 [processed="15"];
+
+groupby2 [avg_exec_time_ns="316ns" errors="0" working_cardinality="0" ];
+groupby2 -> log3 [processed="15"];
+
+log3 [avg_exec_time_ns="0s" errors="0" working_cardinality="0" ];
+log3 -> window4 [processed="15"];
+
+window4 [avg_exec_time_ns="1.182µs" errors="0" working_cardinality="1" ];
+window4 -> count5 [processed="1"];
+
+count5 [avg_exec_time_ns="0s" errors="0" working_cardinality="1" ];
+count5 -> http_out7 [processed="1"];
+count5 -> alert6 [processed="1"];
+
+http_out7 [avg_exec_time_ns="1.696µs" errors="0" working_cardinality="1" ];
+
+alert6 [alerts_inhibited="0" alerts_triggered="1" avg_exec_time_ns="0s" crits_triggered="1" errors="0" infos_triggered="0" oks_triggered="0" warns_triggered="0" working_cardinality="1" ];
+}
